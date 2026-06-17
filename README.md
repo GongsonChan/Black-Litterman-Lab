@@ -1,125 +1,97 @@
 # Black-Litterman Lab
 
-Black-Litterman 및 Quant Portfolio 방법론을 **공부하며 하나씩 직접 구현**할 수 있는 확장 가능한 학습용 framework.
+Black-Litterman 포트폴리오 최적화 파이프라인을 단계별로 조합하고 백테스트할 수 있는 Streamlit 웹 앱.
 
-> 이 레포는 완성된 구현이 아닙니다.
-> 각 단계의 **interface만 고정**된 빈 skeleton입니다.
-> 방법론을 공부하면서 직접 구현체를 채워 넣는 것이 목표입니다.
+![Python](https://img.shields.io/badge/Python-3.10+-blue) ![Streamlit](https://img.shields.io/badge/Streamlit-1.32+-red) ![Plotly](https://img.shields.io/badge/Plotly-5.20+-purple)
 
 ---
 
-## 레포 구조
+## 실행 방법
 
+```bash
+# 1. 의존성 설치
+pip install -r requirements.txt
+
+# 2. 앱 실행
+streamlit run app.py
 ```
-black_litterman_lab/
-│
-├── run.py                  # pipeline entry point (수정 불필요)
-│
-├── configs/
-│   └── base.yaml           # method 이름과 파라미터 설정
-│
-├── bl/
-│   ├── __init__.py
-│   ├── registry.py         # 구현체 등록 딕셔너리
-│   ├── config.py           # YAML 파싱
-│   ├── validators.py       # shape 검증
-│   ├── types.py            # 타입 aliases / dataclass
-│   │
-│   ├── covariance.py       # BaseCovarianceEstimator (interface only)
-│   ├── prior.py            # BasePriorEstimator      (interface only)
-│   ├── views.py            # BaseViewBuilder         (interface only)
-│   ├── omega.py            # BaseOmegaEstimator      (interface only)
-│   ├── posterior.py        # BasePosteriorEstimator  (interface only)
-│   ├── optimizer.py        # BaseOptimizer           (interface only)
-│   ├── data.py             # BaseDataLoader          (interface only)
-│   ├── backtest.py         # BaseBacktester          (interface only)
-│   └── metrics.py          # BaseMetricsCalculator   (interface only)
-│
-└── outputs/                # pipeline 결과 저장
-```
+
+브라우저에서 `http://localhost:8501` 자동 접속됩니다.
 
 ---
 
-## 새로운 방법론을 추가하는 방법
+## 주요 기능
 
-**run.py 수정 금지 / pipeline 수정 금지.**
-
-아래 3단계만으로 자동 연결됩니다.
-
-### Step 1 — 구현 파일 생성
-
-```python
-# bl/implementations/covariance_sample.py
-
-import numpy as np
-from bl.covariance import BaseCovarianceEstimator
-from bl.registry import register, COVARIANCE_REGISTRY
-
-@register(COVARIANCE_REGISTRY, "sample")
-class SampleCovarianceEstimator(BaseCovarianceEstimator):
-
-    def estimate(self, returns: np.ndarray) -> np.ndarray:
-        # TODO: 공분산 행렬 계산 구현
-        raise NotImplementedError
-```
-
-### Step 2 — run.py 상단에 import 추가
-
-```python
-# run.py 상단의 import 섹션에 추가
-import implementations.covariance_sample  # noqa: F401
-```
-
-### Step 3 — config 수정
-
-```yaml
-# configs/base.yaml
-covariance:
-  method: sample
-```
+- **6단계 파이프라인 구성** — 각 단계의 방법론을 UI에서 클릭 한 번으로 교체
+- **파라미터 실시간 조정** — τ, λ, lookback 등 슬라이더로 조정, LaTeX 수식 설명 제공
+- **Top N 홀딩스** — 결과 가중치를 100% 재조정해서 테이블 + 차트로 표시
+- **백테스트** — 기간·리밸런싱 주기 설정, Sharpe·Sortino·MDD 등 지표 출력
+- **데이터 자동 업데이트** — S&P 500 + KRX 456개 종목 가격/매크로/펀더멘털 증분 업데이트
 
 ---
 
-## BL Pipeline 단계
+## BL 파이프라인 구조
 
 ```
 Data
-  └─► [Stage 1] Covariance   returns → Sigma
-        └─► [Stage 2] Prior   (market_weights, Sigma) → Pi
-              └─► [Stage 3] Views   returns → (P, q)
-                    └─► [Stage 4] Omega   (Sigma, P, q) → Omega
-                          └─► [Stage 5] Posterior   (Pi, Sigma, P, q, Omega) → (mu_bl, cov_bl)
-                                └─► [Stage 6] Optimizer   (mu_bl, cov_bl) → weights
+ └─► [Stage 1] Covariance   returns → Σ
+       └─► [Stage 2] Prior   (market_weights, Σ) → π
+             └─► [Stage 3] Views   returns → (P, q)
+                   └─► [Stage 4] Omega   (Σ, P, q) → Ω
+                         └─► [Stage 5] Posterior   (π, Σ, P, q, Ω) → μ_BL
+                               └─► [Stage 6] Optimizer   (μ_BL, Σ_BL) → weights
 ```
 
----
-
-## I/O Shape 요약
-
-| Stage | Input | Output |
-|---|---|---|
-| Covariance | returns `(n_samples, n_assets)` | Sigma `(n_assets, n_assets)` |
-| Prior | market_weights `(n_assets,)`, Sigma | Pi `(n_assets,)` |
-| Views | returns `(n_samples, n_assets)` | P `(n_views, n_assets)`, q `(n_views,)` |
-| Omega | Sigma, P, q | Omega `(n_views, n_views)` |
-| Posterior | Pi, Sigma, P, q, Omega | mu_bl `(n_assets,)`, cov_bl `(n_assets, n_assets)` |
-| Optimizer | mu_bl, cov_bl | weights `(n_assets,)` |
+| Stage | 선택 가능한 방법 |
+|---|---|
+| Covariance | Sample · Ledoit-Wolf · EWMA |
+| Prior | Market-Implied (CAPM) |
+| Views | Manual · Momentum · Macro |
+| Omega | Proportional · Heuristic · Idzorek |
+| Posterior | Black-Litterman · Black-Litterman (Woodbury) |
+| Optimizer | Mean-Variance · Min-Variance · Risk Parity |
 
 ---
 
-## 실행
+## 데이터 수집
+
+앱 내 **데이터 업데이트** 버튼을 누르면 마지막 날짜 이후 데이터만 증분 업데이트됩니다.  
+수동으로 실행하려면:
 
 ```bash
-python run.py --config configs/base.yaml
+cd data_collector
+python run_all.py          # 전체 초기 수집 (최초 1회)
+python run_all.py --update # 증분 업데이트
+```
+
+> **주의:** 초기 수집은 456개 종목 × API 딜레이로 수십 분 소요됩니다.
+
+---
+
+## 프로젝트 구조
+
+```
+black_litterman_app/
+├── app.py                  # Streamlit 앱 진입점
+├── requirements.txt
+│
+├── bl/                     # 파이프라인 코어 (interface + registry)
+├── implementations/        # 각 단계 구현체
+├── configs/
+│   └── base.yaml           # 기본 설정 (백테스트 기간, 데이터 경로 등)
+│
+└── data_collector/         # 데이터 수집 모듈
+    ├── collectors/         # 가격 / 매크로 / 펀더멘털 수집기
+    ├── config/             # 유니버스 정의 (456개 종목)
+    └── data/final/         # 수집된 CSV (gitignore 됨)
 ```
 
 ---
 
-## 학습 순서 제안
+## 의존성
 
-1. **Covariance**: Sample covariance → Ledoit-Wolf shrinkage → EWMA
-2. **Prior**: CAPM market-implied returns (Black-Litterman original)
-3. **Views**: Absolute / relative views 이해 및 수동 입력
-4. **Omega**: Proportional to prior → Idzorek 신뢰도 방법
-5. **Posterior**: Black-Litterman 공식 유도 및 구현
-6. **Optimizer**: Mean-Variance → Min-Variance → Risk Parity
+- `streamlit >= 1.32`
+- `plotly >= 5.20`
+- `pypfopt`, `cvxpy`, `ecos`
+- `pandas`, `numpy`, `scipy`
+- `yfinance`, `pykrx`
