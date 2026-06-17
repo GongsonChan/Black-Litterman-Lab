@@ -1,0 +1,153 @@
+# Black-Litterman Lab — Pipeline Configuration
+# -----------------------------------------------
+# Each `method` key must match a name registered in bl/registry.py.
+# Add `params` sub-keys to pass keyword arguments to __init__.
+#
+# Workflow:
+#   1. Study the math for one stage.
+#   2. Implement the class (e.g. in bl/implementations/covariance_sample.py).
+#   3. Register it: @register(COVARIANCE_REGISTRY, "sample")
+#   4. Set method: sample below and run.
+#
+# run.py and the pipeline code never need to change.
+
+# ------------------------------------------------------------------
+# Data source
+# ------------------------------------------------------------------
+data:
+  source: csv
+  params:
+    prices_path: data_collector/data/final/Prices.csv
+    assets_path: data_collector/data/final/Assets.csv
+    start_date: "2023-01-01"   # 전체 데이터 (456개 자산 공분산 추정에 충분한 기간 필요)
+    end_date:   "2026-06-01"
+    returns_type: simple        # simple | log
+    min_valid_ratio: 0.95
+
+# ------------------------------------------------------------------
+# Stage 1 — Covariance estimation
+# ------------------------------------------------------------------
+covariance:
+  method: sample        # e.g. sample | ledoit_wolf | ewma | ...
+  params: {}
+
+# ------------------------------------------------------------------
+# Stage 2 — Prior (equilibrium) return estimation
+# ------------------------------------------------------------------
+prior:
+  method: market_implied
+  params:
+    market_ticker:  "SPY"
+    macro_path:     "data_collector/data/final/macro.csv"
+    risk_free_rate: 0.04    # macro_path 없을 때 fallback
+    trading_days:   252
+
+# ------------------------------------------------------------------
+# Stage 3 — View construction
+# ------------------------------------------------------------------
+views:
+  method: manual        # manual | momentum | macro
+
+  # ── manual ──────────────────────────────────────────────────────
+  params:
+    trading_days: 252
+    views:
+      - type: absolute
+        ticker: "AAPL"
+        expected_annual_return: 0.15
+      - type: relative
+        long: "NVDA"
+        short: "INTC"
+        expected_annual_return: 0.05
+
+  # ── momentum (method: momentum 으로 바꾸고 주석 해제) ────────────
+  # params:
+  #   lookback: 252
+  #   n_views: 5
+  #   decay_factor: 0.3
+
+  # ── macro (method: macro 으로 바꾸고 주석 해제) ──────────────────
+  # params:
+  #   macro_path:  "../Data_collector/data/final/macro.csv"
+  #   assets_path: "../Data_collector/data/final/Assets.csv"
+  #   rate_series:  "us_10y"
+  #   short_window: 20
+  #   long_window:  60
+  #   trading_days: 252
+  #   sector_views:                            # bias: +1 유리 / -1 불리 / 0 무관
+  #     Financials:             {bias:  1, size: 0.03}
+  #     Energy:                 {bias:  1, size: 0.02}
+  #     Utilities:              {bias: -1, size: 0.02}
+  #     Real Estate:            {bias: -1, size: 0.015}
+  #     Consumer Discretionary: {bias: -1, size: 0.02}
+  #     Information Technology: {bias: -1, size: 0.025}
+  #     Health Care:            {bias:  0, size: 0.0}
+  #     Consumer Staples:       {bias:  0, size: 0.0}
+  #     Industrials:            {bias:  0, size: 0.0}
+  #     Materials:              {bias:  0, size: 0.0}
+  #     Communication Services: {bias:  0, size: 0.0}
+
+# ------------------------------------------------------------------
+# Stage 4 — View uncertainty (Omega)
+# ------------------------------------------------------------------
+omega:
+  method: proportional  # proportional | idzorek | heuristic
+
+  # ── proportional (He-Litterman 표준) ────────────────────────────
+  params:
+    tau: 0.05
+
+  # ── idzorek (view별 신뢰도 직접 입력) ───────────────────────────
+  # params:
+  #   tau: 0.05
+  #   confidences: [0.7, 0.5]   # views 순서와 동일하게
+
+  # ── heuristic (고정 분산, 학습용) ───────────────────────────────
+  # params:
+  #   variance: 0.0001
+
+# ------------------------------------------------------------------
+# Stage 5 — BL Posterior
+# ------------------------------------------------------------------
+posterior:
+  method: black_litterman       # black_litterman | black_litterman_alt
+
+  # ── black_litterman (원본 공식, n_assets×n_assets 역산) ──────────
+  params:
+    tau: 0.05
+
+  # ── black_litterman_alt (Woodbury, n_views×n_views 역산) ─────────
+  # params:
+  #   tau: 0.05
+
+# ------------------------------------------------------------------
+# Stage 6 — Portfolio optimizer
+# ------------------------------------------------------------------
+optimizer:
+  method: mean_variance   # mean_variance | min_variance | risk_parity
+
+  # ── mean_variance (샤프비율 최대화) ─────────────────────────────
+  params:
+    risk_aversion: 2.5
+
+  # ── min_variance (분산 최소화, mu_bl 미사용) ─────────────────────
+  # params: {}
+
+  # ── risk_parity (리스크 기여 균등, mu_bl 미사용) ─────────────────
+  # params: {}
+
+# ------------------------------------------------------------------
+# Output settings
+# ------------------------------------------------------------------
+output:
+  top_n: 20   # 출력할 상위 종목 수
+
+# ------------------------------------------------------------------
+# Backtest settings
+# ------------------------------------------------------------------
+backtest:
+  start_date:     ""              # 빈값 = 데이터 첫 날짜 자동 사용
+  end_date:       "2026-06-01"
+  rebalance_freq: monthly         # daily | weekly | monthly | quarterly
+  lookback:       0               # 0 = data start_date~end_date 거래일 수 자동 계산
+  params: {}

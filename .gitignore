@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Data files (large CSVs — download locally via data_collector)
+data_collector/data/
+
+# Streamlit cache
+.streamlit/cache/
+
+# Outputs
+outputs/
+
+# Checkpoints
+data_collector/checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Secrets / env
+.env
+*.key
